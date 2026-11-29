@@ -67,3 +67,52 @@ Teste: mesmo confiando no último certificado, a verificação FALHA:
   certificado, o nome do host não confere.
 - A correção adequada é na infraestrutura (configurar no ingress um certificado
   válido para `llm-internal.softex`). Achado relatado no ticket IT-9.
+
+## 3ª execução — teste real com o 9B usando fixação de certificado (29/11/2026, container ID 279)
+
+Sem resposta no IT-9, foi implementada a variável opcional `LLM_CERT_SHA256`
+(*certificate pinning*): a conexão só é aceita se o certificado do servidor
+tiver exatamente aquela impressão digital. Antes, o cenário foi reproduzido
+localmente com um servidor HTTPS e certificado autoassinado para
+`ingress.local`: sem fixação → recusa; impressão correta → conecta; impressão
+errada → recusa.
+
+Variáveis: `LLM_BASE_URL=https://llm-internal.softex:9001`,
+`LLM_MODEL=qwen3.5:9b-q4_K_M`, `LLM_TIMEOUT=300`, `LLM_TEMPERATURE=0.2`,
+`LLM_MAX_TOKENS=512`, `LLM_CERT_SHA256=FC4A8F63…28F2F891`,
+`EMAILS=exemplos/email_03_varios_pedidos.txt`.
+
+**Tentativa 1 (17:31):** o TLS passou, e o servidor respondeu **HTTP 502** 5 s
+após o container iniciar, porque o LLM ainda saía do modo de espera. Tratado
+como "servidor indisponível (erro 502)".
+
+**Tentativa 2 (17:33), com o portal indicando "LLM disponível":**
+
+```
+2026-11-29T17:33:14Z ##### exemplos/email_03_varios_pedidos.txt
+2026-11-29T17:34:57Z ===== Resultado da triagem =====
+SOLICITACAO: SIM
+SOLICITANTE: Jurídico - Gestora Beta
+PEDIDOS:
+- Encaminhar carteira de recebíveis atualizada até 10/11 | prazo: não informado (data alvo: 10/11)
+- Confirmar a verificação de lastro por amostragem | prazo: não informado
+- Revisar minuta do aditamento anexa e enviar comentários | prazo: 5 dias úteis
+```
+
+Tempo: 103 s.
+
+### Comparação no mesmo e-mail (03) e mesmos parâmetros (temperatura 0.2, 512 tokens)
+
+| Item | 4B local (Ollama, CPU, 29/11) | 9B institucional (Devel, 29/11) |
+|---|---|---|
+| Classificação | SIM | SIM |
+| Solicitante | Jurídico - Gestora Beta | Jurídico - Gestora Beta |
+| Pedidos encontrados | 3 | 3 |
+| Prazo do pedido 1 (10/11) | `prazo: 10/11` ✅ | "até 10/11" na descrição, `prazo: não informado (data alvo: 10/11)` ⚠️ |
+| Prazo do pedido 3 (5 dias úteis) | `prazo: 5 dias úteis` ✅ | `prazo: 5 dias úteis` ✅ |
+| Formato | Seguido | Seguido, com texto extra no campo de prazo |
+| Tempo | 41 s | 103 s (inclui fila e servidor compartilhado) |
+
+**Leitura:** neste e-mail, o modelo maior não foi melhor; ambos acertaram a
+classificação, o solicitante e os pedidos, e o 9B foi pior no campo de prazo.
+Uma única amostra não permite generalizar.
