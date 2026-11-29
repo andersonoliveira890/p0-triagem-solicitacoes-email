@@ -10,6 +10,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+# Imagens Docker exportadas para o portal Devel (arquivos grandes)
+*.tar
+*.zip
+
 # Logs
 *.log
 logs/

@@ -2,8 +2,10 @@
 
 Projeto P0 — Primeiro fluxo com LLM (capacitação TrendsIA / Instituto Hardware Br).
 
-> **Status:** nível Avançado em construção. Marcos concluídos: `p0-basico`,
-> `p0-intermediario`.
+> **Status:** concluído (tags `p0-basico`, `p0-intermediario` e `p0-avancado`).
+>
+> 🎥 **Vídeo de demonstração:** <https://youtu.be/XcjQTJF2rCU> · 📄 **Relatório:**
+> [`RELATORIO_EXECUCAO.md`](RELATORIO_EXECUCAO.md)
 
 ## Problema
 
@@ -61,7 +63,7 @@ de acesso.
 ├── .gitignore           # impede versionar .env, ambiente virtual, logs etc.
 ├── tests/               # testes automatizados (sem chamada real ao LLM)
 ├── exemplos/            # e-mails fictícios usados nos testes manuais
-└── notas/               # registros de execução e de testes (base do relatório)
+└── notas/               # registros de execução e de testes, roteiro e transcrição do vídeo (legendas_video.srt)
 ```
 
 Ao executar, o programa cria `logs/triagem.log` (fora do Git) com registros da
@@ -171,6 +173,7 @@ copy .env.example .env
 | `LLM_TIMEOUT` | Tempo máximo de espera pela resposta, em segundos (opcional; padrão `120`) |
 | `LLM_TEMPERATURE` | Temperatura de geração, de 0 a 2 (opcional; padrão `0.2`, para respostas estáveis) |
 | `LLM_MAX_TOKENS` | Limite de tokens da resposta (opcional; padrão `512`) |
+| `LLM_CERT_SHA256` | Opcional. Fixa o certificado HTTPS aceito pela impressão digital SHA-256 (ver "Execução no portal Devel"); vazio = verificação padrão |
 | `LLM_API_KEY` | Chave de acesso, se o servidor exigir; o Ollama local e o Devel não exigem, deixe vazio |
 
 Antes de executar, confirme que o Ollama está rodando (o aplicativo Ollama aberto
@@ -238,11 +241,40 @@ e se LLM_BASE_URL está correta.
 e preencha os valores.
 ```
 
+## Execução no portal Devel (LLM institucional)
+
+O LLM institucional só é acessível de dentro de um container no portal Devel.
+
+1. A imagem é gerada pelo **GitHub Actions** a cada envio às branches `main` e
+   `desenvolvimento` (workflow [`ci.yml`](.github/workflows/ci.yml)). Baixe o
+   artefato `imagem-devel` na página da execução, em *Artifacts*, e extraia o
+   `.tar`.
+2. No portal, em **Enviar container**, envie o `.tar`, informe a porta `8080`
+   (obrigatória, não usada) e as variáveis de ambiente, por exemplo:
+   ```
+   LLM_BASE_URL=https://llm-internal.softex:9001
+   LLM_MODEL=qwen3.5:9b-q4_K_M
+   LLM_TIMEOUT=300
+   EMAILS=exemplos/email_03_varios_pedidos.txt
+   ```
+3. Clique em **Iniciar** e veja o resultado em **Logs**. O LLM leva de 1 a 2
+   minutos para sair do modo de espera, por isso o timeout de 300 s.
+
+**Certificado HTTPS:** em novembro de 2026, o servidor apresentava o certificado
+autoassinado padrão do Kubernetes Ingress, emitido para `ingress.local`, e a
+verificação normal recusava a conexão (relatado à equipe no ticket IT-9). Para
+diagnosticar, use `MODO=diagnostico_certificado`, que mostra o certificado e a
+impressão digital SHA-256. Como contorno, informe essa impressão digital em
+`LLM_CERT_SHA256`: a conexão passa a aceitar **somente** aquele certificado
+(*certificate pinning*). Diferente de `verify=False`, um certificado diferente é
+recusado. A correção definitiva é configurar no servidor um certificado válido
+para `llm-internal.softex`.
+
 ## Testes
 
 ### Testes automatizados (sem chamada real ao LLM)
 
-Em [`tests/test_main.py`](tests/test_main.py), 45 testes verificam a lógica local:
+Em [`tests/test_main.py`](tests/test_main.py), 57 testes verificam a lógica local:
 validação da entrada, carregamento e validação da configuração, preparação da
 requisição, tratamento de respostas e de erros. As chamadas HTTP são
 substituídas por respostas simuladas, então **não é preciso Ollama, internet nem
@@ -256,7 +288,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Saída esperada: `45 passed`.
+Saída esperada: `57 passed`.
 
 ### Testes manuais
 

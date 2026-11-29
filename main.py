@@ -132,7 +132,25 @@ def carregar_config() -> dict:
                                   descricao="número entre 0 e 2"),
         "max_tokens": ler_numero("LLM_MAX_TOKENS", MAX_TOKENS_PADRAO, int, minimo=0,
                                  descricao="número inteiro maior que zero"),
+        "cert_sha256": ler_impressao_digital(),
     }
+
+
+def ler_impressao_digital() -> str | None:
+    """Lê LLM_CERT_SHA256 (opcional): a impressão digital do certificado aceito.
+
+    Aceita os 64 caracteres hexadecimais com ou sem ":" e espaços.
+    """
+    texto = os.getenv("LLM_CERT_SHA256", "").strip()
+    if not texto:
+        return None
+    limpo = re.sub(r"[\s:]", "", texto).lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", limpo):
+        raise ErroTriagem(
+            "LLM_CERT_SHA256 inválido. Informe a impressão digital SHA-256 do "
+            "certificado (64 caracteres hexadecimais), como mostrada pelo diagnóstico."
+        )
+    return limpo
 
 
 def ler_numero(nome: str, padrao, tipo, minimo=None, maximo=None,
@@ -190,17 +208,63 @@ def montar_requisicao(email: str, config: dict) -> tuple[str, dict, dict]:
 
 # 4. Chamada ao modelo ------------------------------------------------------
 
-def chamar_modelo(url: str, cabecalhos: dict, corpo: dict, timeout: float) -> dict:
+class AdaptadorCertificadoFixo(requests.adapters.HTTPAdapter):
+    """Aceita somente o certificado com a impressão digital SHA-256 informada.
+
+    Contorno para servidores com certificado autoassinado ou emitido para outro
+    nome (caso do LLM institucional). Diferente de verify=False, que aceita
+    qualquer certificado, aqui a conexão é recusada se o certificado mudar.
+    """
+
+    def __init__(self, impressao_digital: str, **kwargs):
+        self.impressao_digital = impressao_digital
+        super().__init__(**kwargs)
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs["assert_fingerprint"] = self.impressao_digital
+        super().init_poolmanager(*args, **kwargs)
+
+
+def enviar(url: str, cabecalhos: dict, corpo: dict, timeout: float,
+           cert_sha256: str | None) -> requests.Response:
+    """Faz o POST; com cert_sha256, fixa o certificado pela impressão digital."""
+    if not cert_sha256:
+        return requests.post(url, json=corpo, headers=cabecalhos, timeout=timeout)
+    with requests.Session() as sessao:
+        sessao.mount("https://", AdaptadorCertificadoFixo(cert_sha256))
+        # verify=False desliga a cadeia de confiança e o nome do host, mas a
+        # impressão digital continua sendo conferida pelo adaptador.
+        return sessao.post(url, json=corpo, headers=cabecalhos, timeout=timeout,
+                           verify=False)
+
+
+def chamar_modelo(url: str, cabecalhos: dict, corpo: dict, timeout: float,
+                  cert_sha256: str | None = None) -> dict:
     """Envia a requisição ao servidor do LLM e devolve o JSON da resposta.
 
     Traduz as falhas de comunicação em mensagens compreensíveis. A chave de
     acesso nunca é incluída nas mensagens.
     """
-    log.info("Chamada enviada: modelo=%s, servidor=%s, tamanho_email=%d caracteres",
-             corpo["model"], urlparse(url).netloc, len(corpo["messages"][-1]["content"]))
+    log.info("Chamada enviada: modelo=%s, servidor=%s, tamanho_email=%d caracteres, "
+             "certificado=%s", corpo["model"], urlparse(url).netloc,
+             len(corpo["messages"][-1]["content"]),
+             "fixado por impressão digital" if cert_sha256 else "verificação padrão")
     inicio = time.perf_counter()
     try:
-        resposta = requests.post(url, json=corpo, headers=cabecalhos, timeout=timeout)
+        resposta = enviar(url, cabecalhos, corpo, timeout, cert_sha256)
+    except requests.exceptions.SSLError:
+        # Vem antes de ConnectionError, pois SSLError é um tipo de ConnectionError.
+        if cert_sha256:
+            raise ErroTriagem(
+                "O certificado do servidor do LLM não corresponde à impressão digital "
+                "em LLM_CERT_SHA256. Ele pode ter sido trocado: rode o diagnóstico "
+                "do certificado de novo antes de atualizar o valor."
+            )
+        raise ErroTriagem(
+            "Não foi possível validar o certificado HTTPS do servidor do LLM. "
+            "Se o servidor usa uma autoridade certificadora interna, informe o "
+            "arquivo do certificado na variável REQUESTS_CA_BUNDLE."
+        )
     except requests.exceptions.ConnectionError:
         raise ErroTriagem(
             f"Não foi possível conectar ao servidor do LLM ({url}). "
@@ -303,7 +367,8 @@ def main() -> int:
                  config["temperatura"], config["max_tokens"], config["timeout"],
                  "definida" if config["chave"] else "não definida")
         url, cabecalhos, corpo = montar_requisicao(email, config)
-        dados = chamar_modelo(url, cabecalhos, corpo, config["timeout"])
+        dados = chamar_modelo(url, cabecalhos, corpo, config["timeout"],
+                              config["cert_sha256"])
         texto = extrair_texto(dados)
         exibir_resultado(texto)
         log.info("Execução concluída com sucesso")

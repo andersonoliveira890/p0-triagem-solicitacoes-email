@@ -42,7 +42,7 @@ def resposta_falsa(status=200, json_dados=None, json_invalido=False):
 def ambiente_limpo(monkeypatch):
     """Remove as variáveis LLM_* e impede a leitura do .env real."""
     for nome in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TIMEOUT",
-                 "LLM_TEMPERATURE", "LLM_MAX_TOKENS"):
+                 "LLM_TEMPERATURE", "LLM_MAX_TOKENS", "LLM_CERT_SHA256"):
         monkeypatch.delenv(nome, raising=False)
     monkeypatch.setattr(main, "load_dotenv", lambda: None)
     return monkeypatch
@@ -95,6 +95,32 @@ def test_config_usa_padroes(ambiente_limpo):
     assert config["temperatura"] == main.TEMPERATURA_PADRAO
     assert config["max_tokens"] == main.MAX_TOKENS_PADRAO
     assert config["chave"] is None
+    assert config["cert_sha256"] is None  # sem fixação: verificação padrão
+
+
+IMPRESSAO = "FC4A8F631A3D6874F2AE72DA16DF09A272AEDFA8253299BEE923365628F2F891"
+
+
+@pytest.mark.parametrize("valor", [
+    IMPRESSAO,
+    IMPRESSAO.lower(),
+    ":".join(IMPRESSAO[i:i + 2] for i in range(0, 64, 2)),
+    f"  {IMPRESSAO}  ",
+])
+def test_config_impressao_digital_normalizada(ambiente_limpo, valor):
+    ambiente_limpo.setenv("LLM_BASE_URL", "https://llm-internal.softex:9001")
+    ambiente_limpo.setenv("LLM_MODEL", "m")
+    ambiente_limpo.setenv("LLM_CERT_SHA256", valor)
+    assert main.carregar_config()["cert_sha256"] == IMPRESSAO.lower()
+
+
+@pytest.mark.parametrize("valor", ["abc", "Z" * 64, IMPRESSAO[:-2]])
+def test_config_impressao_digital_invalida(ambiente_limpo, valor):
+    ambiente_limpo.setenv("LLM_BASE_URL", "https://llm-internal.softex:9001")
+    ambiente_limpo.setenv("LLM_MODEL", "m")
+    ambiente_limpo.setenv("LLM_CERT_SHA256", valor)
+    with pytest.raises(ErroTriagem, match="LLM_CERT_SHA256 inválido"):
+        main.carregar_config()
 
 
 def test_config_le_parametros_do_ambiente(ambiente_limpo):
@@ -160,6 +186,7 @@ def test_chamada_sucesso():
 
 
 @pytest.mark.parametrize("excecao,trecho", [
+    (requests.exceptions.SSLError, "certificado HTTPS"),
     (requests.exceptions.ConnectionError, "Não foi possível conectar"),
     (requests.exceptions.Timeout, "não respondeu em 5 segundos"),
     (requests.exceptions.RequestException, "Falha de comunicação"),
@@ -201,6 +228,39 @@ def test_chamada_resposta_nao_json():
     with mock.patch("main.requests.post", return_value=resposta_falsa(200, json_invalido=True)):
         with pytest.raises(ErroTriagem, match="formato inesperado"):
             chamar()
+
+
+def test_adaptador_confere_a_impressao_digital():
+    adaptador = main.AdaptadorCertificadoFixo(IMPRESSAO.lower())
+    assert adaptador.poolmanager.connection_pool_kw["assert_fingerprint"] == IMPRESSAO.lower()
+
+
+def test_sem_fixacao_usa_verificacao_padrao():
+    dados = {"message": {"content": "SOLICITACAO: NAO"}}
+    with mock.patch("main.requests.post", return_value=resposta_falsa(200, dados)) as post:
+        main.enviar("https://x/api/chat", {}, {}, 5, None)
+    assert "verify" not in post.call_args.kwargs  # requests verifica por padrão
+
+
+def test_com_fixacao_monta_o_adaptador():
+    dados = {"message": {"content": "SOLICITACAO: NAO"}}
+    with mock.patch("main.requests.Session.post",
+                    return_value=resposta_falsa(200, dados)) as post, \
+         mock.patch("main.requests.Session.mount") as montar:
+        main.enviar("https://x/api/chat", {}, {}, 5, IMPRESSAO.lower())
+    prefixo, adaptador = montar.call_args.args
+    assert prefixo == "https://"
+    assert isinstance(adaptador, main.AdaptadorCertificadoFixo)
+    assert adaptador.impressao_digital == IMPRESSAO.lower()
+    assert post.call_args.kwargs["verify"] is False
+
+
+def test_certificado_diferente_do_fixado():
+    with mock.patch("main.enviar", side_effect=requests.exceptions.SSLError()):
+        with pytest.raises(ErroTriagem, match="não corresponde à impressão digital"):
+            main.chamar_modelo("https://x/api/chat", {},
+                               {"model": "m", "messages": [{"content": "x"}]},
+                               timeout=5, cert_sha256=IMPRESSAO.lower())
 
 
 # --- 5. tratamento da resposta ---------------------------------------------
