@@ -39,7 +39,7 @@ Vídeo: _(link a incluir)_
 | Credencial ausente | Servidor responde 401 sem chave | Informa sem expor segredo | "Credencial ausente: o servidor exige uma chave de acesso…" | Simulado |
 | Credencial inválida | Servidor responde 401 com chave falsa | Encerra de forma controlada | "Credencial inválida…"; a chave não aparece na mensagem (verificado em teste automatizado) | Simulado |
 | Falha de comunicação | Ollama desligado (Quit na bandeja) | Mensagem compreensível | "Não foi possível conectar ao servidor do LLM…" | Real |
-| Teste sem chamada real | `python -m pytest` | Lógica validada sem LLM | 46 passed, também no GitHub Actions e em clone limpo | Automatizado |
+| Teste sem chamada real | `python -m pytest` | Lógica validada sem LLM | 57 passed na versão final, também no GitHub Actions (45 passed na validação em clone limpo de 21/11) | Automatizado |
 | Ambiente limpo | Clone novo + venv novo, seguindo só o README | Instala e executa | Funcionou; revelou que faltava o passo `git clone` no README (corrigido) | Real |
 | Proteção de segredo | Histórico do Git | Nenhuma credencial | Nenhum commit tocou `.env`; busca por chaves/tokens no histórico sem resultados | Verificação |
 
