@@ -116,3 +116,24 @@ Tempo: 103 s.
 **Leitura:** neste e-mail, o modelo maior não foi melhor; ambos acertaram a
 classificação, o solicitante e os pedidos, e o 9B foi pior no campo de prazo.
 Uma única amostra não permite generalizar.
+
+## 4ª execução — os 6 e-mails no 9B (29/11/2026, container ID 279, sem `EMAILS`)
+
+Mesmos parâmetros. LLM já aquecido: **1 a 3 s por e-mail** (os 103 s anteriores
+incluíam a carga do modelo).
+
+| E-mail | Esperado | 4B local (29/11) | 9B institucional (29/11) |
+|---|---|---|---|
+| 01 pedido explícito | SIM, prazo 14/11 | SIM, **campo de prazo "não informado"** | SIM, `prazo: 14/11` ✅ |
+| 02 pedido implícito | SIM | SIM, "ainda esta semana" | SIM, "ainda esta semana" |
+| 03 vários pedidos | SIM, 3 pedidos | SIM, 3 pedidos, prazos certos ✅ | SIM, 3 pedidos, **prazo 10/11 fora do campo** |
+| 04 informativo | NAO | NAO (sem linha SOLICITANTE) | NAO (formato completo) |
+| 05 agradecimento | NAO | NAO (sem linha SOLICITANTE) | NAO (formato completo) |
+| 06 prazo relativo | SIM, 2 pedidos | SIM, 2 pedidos, **"próxima semana" fora do campo** | SIM, 2 pedidos, `prazo: próxima semana` ✅ |
+| Tempo por e-mail | — | 21–68 s (CPU) | 1–3 s (servidor aquecido) |
+
+**Conclusão:** os dois modelos classificaram 6 de 6 corretamente e identificaram
+os mesmos solicitantes e pedidos. No campo de prazo, o 9B acertou 2 dos 3 casos
+difíceis (e-mails 01 e 06) e o 4B, 1 (e-mail 03). O 9B seguiu o formato completo
+também nos e-mails sem solicitação. Com 6 amostras, a diferença é indicativa,
+não conclusiva.
