@@ -16,7 +16,7 @@ Vídeo: _(link a incluir)_
 | Básico | `p0-basico` | Programa em Python que lê um e-mail (arquivo ou terminal), envia ao LLM pela API de chat do Ollama com uma instrução de formato e mostra a resposta. Configuração em `.env`, dependências em `requirements.txt`, repositório público. |
 | Intermediário | `p0-intermediario` | Código separado em seis funções (entrada, configuração, requisição, chamada, resposta, saída). Tratamento de entrada vazia, configuração ausente/inválida, servidor desligado, timeout, falha de comunicação, credencial ausente/inválida, modelo inexistente, erro 500 e resposta vazia/inesperada, sempre com mensagem compreensível. README completo. Integração por pull request (#1). |
 | Avançado | `p0-avancado` | Temperatura e limite de tokens configuráveis no `.env`; registros de execução sem dados sensíveis; 45 testes automatizados sem chamada real ao LLM; versões documentadas; validação em ambiente limpo; pull request (#2). |
-| Após o Avançado | — | GitHub Actions (testes a cada envio e geração da imagem Docker), Dockerfile para o portal Devel, tratamento específico de erro de certificado HTTPS e modo de diagnóstico do certificado (46 testes). |
+| Após o Avançado | — | GitHub Actions (testes a cada envio e geração da imagem Docker), Dockerfile para o portal Devel, tratamento específico de erro de certificado HTTPS, modo de diagnóstico do certificado e fixação opcional do certificado por impressão digital (`LLM_CERT_SHA256`), que permitiu o primeiro teste com o LLM institucional (57 testes). |
 
 ## 2. Decisões principais
 
@@ -26,7 +26,7 @@ Vídeo: _(link a incluir)_
 | 2 | Pedir a resposta em **texto com rótulos fixos** (`SOLICITACAO:`, `PEDIDOS:`) e validar o formato | Pedir JSON | A oferta institucional não garante JSON nem saída estruturada. Com rótulos simples, o programa confere o formato e avisa quando o modelo foge dele. |
 | 3 | **Um e-mail por execução**, lido de arquivo ou do terminal | Ler a caixa de entrada inteira (Outlook/Gmail) | Mantém o P0 pequeno, como pede o enunciado, e evita credenciais de e-mail e dados reais. Processar vários e-mails fica como melhoria futura. |
 | 4 | Chamar a API do Ollama com **`requests`** | Biblioteca compatível com OpenAI | Deixa visível cada parte da chamada HTTP (URL, cabeçalhos, corpo, status), o que facilitou tratar cada erro separadamente e testar sem rede. |
-| 5 | **Manter a verificação TLS ligada** no Devel e investigar o certificado | `verify=False`, usado em exemplos do fórum | O manual só aceita desligar a verificação temporariamente. A investigação mostrou que o servidor usa o certificado padrão do Kubernetes Ingress, e o problema foi relatado à equipe (ticket IT-9). |
+| 5 | **Não desligar a verificação TLS** no Devel: investigar o certificado e, sem resposta da equipe, **fixar o certificado pela impressão digital** | `verify=False`, usado em exemplos do fórum | O manual só aceita desligar a verificação temporariamente. A investigação mostrou que o servidor usa o certificado padrão do Kubernetes Ingress, emitido para outro nome (relatado no ticket IT-9). A fixação aceita somente aquele certificado e recusa qualquer outro, ao contrário de `verify=False`. |
 
 ## 3. Testes e resultados
 
@@ -53,7 +53,9 @@ Vídeo: _(link a incluir)_
 | Configuração inválida | URL sem `http://`, temperatura 5, tokens "abc" | Mensagem indicando a variável | Real |
 | Resposta inesperada | HTML no lugar de JSON / JSON sem o campo | "…resposta em formato inesperado" | Simulado |
 | Texto fora do formato | Modelo responde texto livre | Aviso "[Atenção] …fora do formato esperado" | Simulado |
-| Certificado HTTPS | Execução no Devel | "Não foi possível validar o certificado HTTPS…" | Real (ver 4.3) |
+| Certificado HTTPS | Execução no Devel sem fixação | "Não foi possível validar o certificado HTTPS…" | Real (ver 4.3) |
+| Certificado trocado | Fixação com impressão digital errada | "O certificado do servidor do LLM não corresponde à impressão digital…" | Simulado (servidor HTTPS local) |
+| LLM acordando | Chamada 5 s após iniciar o container no Devel | "…indisponível no momento (erro 502)…" | Real |
 
 ### 3.3 Qualidade das respostas (6 e-mails fictícios, `qwen3.5:4b`)
 
@@ -73,6 +75,26 @@ Vídeo: _(link a incluir)_
   (e-mails 01 e 06).
 - Tempo por e-mail na versão final: 21 a 68 s (CPU, sem GPU).
 
+### 3.4 Comparação com o LLM institucional (`qwen3.5:9b` no Devel, 29/11)
+
+Mesmos e-mails e parâmetros (temperatura 0.2, 512 tokens), como orientado pelo
+mentor.
+
+| E-mail | 4B local | 9B institucional |
+|---|---|---|
+| 01 pedido explícito | SIM, campo de prazo "não informado" | SIM, `prazo: 14/11` ✅ |
+| 02 pedido implícito | SIM, "ainda esta semana" | SIM, "ainda esta semana" |
+| 03 vários pedidos | SIM, 3 pedidos, prazos certos ✅ | SIM, 3 pedidos, prazo 10/11 fora do campo |
+| 04 informativo | NAO | NAO (formato completo) |
+| 05 agradecimento | NAO | NAO (formato completo) |
+| 06 prazo relativo | SIM, "próxima semana" fora do campo | SIM, `prazo: próxima semana` ✅ |
+| Tempo por e-mail | 21–68 s (CPU local) | 1–3 s (servidor aquecido); 103 s na primeira chamada |
+
+Os dois classificaram 6 de 6 e identificaram os mesmos solicitantes e pedidos.
+No campo de prazo, o 9B acertou 2 dos 3 casos difíceis, e o 4B, 1. Com seis
+amostras, a diferença é indicativa, não conclusiva. Detalhes em
+[`notas/devel_execucao.md`](notas/devel_execucao.md).
+
 Registros detalhados: [`notas/`](notas/).
 
 ## 4. Falhas e limitações
@@ -89,11 +111,11 @@ Registros detalhados: [`notas/`](notas/).
 - **Como foi tratado:** o programa encerrou de forma controlada; a execução seguinte funcionou. O README orienta fechar programas pesados.
 - **Por que permanece:** limitação de hardware.
 
-### 4.3 LLM institucional inacessível por certificado HTTPS
+### 4.3 Certificado HTTPS do LLM institucional
 - **O que aconteceu:** no Devel, as 6 chamadas falharam na validação do certificado.
 - **Como foi identificado:** a mensagem específica de `SSLError` nos Logs do portal; depois, um modo de diagnóstico mostrou que o servidor apresenta o certificado autoassinado padrão do Kubernetes Ingress, emitido para `ingress.local`.
-- **Como foi tratado:** decisão de não usar `verify=False`; diagnóstico relatado no ticket IT-9.
-- **Por que permanece:** a correção depende da infraestrutura. A comparação 4B × 9B sugerida pelo mentor não pôde ser feita.
+- **Como foi tratado:** decisão de não usar `verify=False`; diagnóstico relatado no ticket IT-9; sem resposta, implementada a fixação opcional do certificado pela impressão digital, testada localmente e depois no Devel, onde permitiu a comparação 4B × 9B.
+- **Por que permanece:** a correção definitiva (um certificado válido para `llm-internal.softex`) depende da infraestrutura. Se o servidor gerar outro certificado, a impressão digital muda e a conexão é recusada até o valor ser atualizado com o diagnóstico.
 
 ### 4.4 Outras limitações
 - Um e-mail por execução.
@@ -108,7 +130,7 @@ Registros detalhados: [`notas/`](notas/).
 |---|---|---|---|---|
 | Claude (Claude Code, Anthropic) | Ler o enunciado no Moodle e ajudar a delimitar o problema | Formulação do problema, escolha de entrada/saída, justificativa do LLM | Problema escolhido pelo autor a partir do próprio trabalho | Conferência com o enunciado |
 | Claude | Gerar o código de cada nível, os testes e o README | `main.py`, `tests/test_main.py`, README, Dockerfile, GitHub Actions | Exemplo do README trocado pela saída real do modelo; registrador de log duplicado corrigido após os testes; passo de clonagem incluído após a validação em ambiente limpo | Execuções reais com Ollama, 46 testes, CI, clone limpo, revisão dos pull requests pelo autor |
-| Claude | Investigar o erro de certificado no Devel | Script de diagnóstico e comentário no IT-9 | Hipótese inicial (CA interna) descartada pela evidência | Logs do portal |
+| Claude | Investigar o erro de certificado no Devel e propor um contorno seguro | Script de diagnóstico, comentário no IT-9, fixação de certificado (`LLM_CERT_SHA256`) | Hipótese inicial (CA interna) descartada pela evidência; contorno aprovado pelo autor depois de comparar com `verify=False` | Logs do portal, servidor HTTPS local simulando o Devel, testes automatizados, execução real no 9B |
 
 O autor revisou e mesclou os pull requests, executou os testes de falha
 manualmente (por exemplo, desligando o Ollama) e tomou as decisões de escopo e de
