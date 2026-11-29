@@ -138,7 +138,28 @@ segurança.
 
 ## 6. Reflexão final
 
-> _A ser escrita pelo autor._ Sugestões de perguntas:
-> - Qual foi o principal aprendizado?
-> - Qual competência (C01 a C04) mais se desenvolveu, e com que evidência?
-> - O que ainda precisa ser aprimorado?
+**Principal aprendizado.** Aprendi que um projeto com LLM vai muito além da
+chamada ao modelo. O primeiro fluxo funcionou já na primeira semana, mas a maior
+parte do trabalho veio depois: tratar cada falha previsível com uma mensagem
+clara, escrever testes que rodam sem o modelo, documentar para outra pessoa
+conseguir instalar e validar tudo num ambiente limpo. Essa validação, por
+exemplo, mostrou que faltava o passo de clonar o repositório no README, algo que
+eu não tinha percebido usando o projeto no meu próprio computador.
+
+**Competência mais desenvolvida.** A C01, desenvolvimento em Python, mas de um
+jeito diferente do que eu esperava: aprendi muito mais revisando o código do que
+escrevendo. Com a IA gerando a primeira versão, ganhei tempo para me concentrar
+no que precisava ser feito e no que precisava ser conferido, em vez de ficar
+preso à digitação. Foi nas revisões de cada pull request que entendi por que o
+programa saiu de um único bloco para seis funções, cada uma com uma
+responsabilidade e com o próprio tratamento de erros, e como essa separação
+permitiu testar partes como a montagem da requisição e a leitura da resposta sem
+chamar o LLM, ou trocar a forma de executar (terminal ou container no Devel) sem
+mexer no resto.
+
+**O que precisa melhorar.** A precisão dos prazos. Os dois modelos
+classificaram corretamente os seis e-mails, mas o campo de prazo ainda falha
+quando a data aparece no meio da frase (no 4B, nos e-mails 01 e 06; no 9B, no
+e-mail 03). Como próximo passo, eu incluiria no prompt exemplos desse tipo de
+prazo e montaria um conjunto maior de e-mails fictícios para medir a melhora de
+forma mais confiável do que com seis amostras.
