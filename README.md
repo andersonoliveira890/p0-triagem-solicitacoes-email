@@ -2,8 +2,10 @@
 
 Projeto P0 — Primeiro fluxo com LLM (capacitação TrendsIA / Instituto Hardware Br).
 
-> **Status:** nível Avançado em construção. Marcos concluídos: `p0-basico`,
-> `p0-intermediario`.
+> **Status:** concluído (tags `p0-basico`, `p0-intermediario` e `p0-avancado`).
+>
+> 🎥 **Vídeo de demonstração:** <https://youtu.be/XcjQTJF2rCU> · 📄 **Relatório:**
+> [`RELATORIO_EXECUCAO.md`](RELATORIO_EXECUCAO.md)
 
 ## Problema
 
@@ -61,7 +63,7 @@ de acesso.
 ├── .gitignore           # impede versionar .env, ambiente virtual, logs etc.
 ├── tests/               # testes automatizados (sem chamada real ao LLM)
 ├── exemplos/            # e-mails fictícios usados nos testes manuais
-└── notas/               # registros de execução e de testes (base do relatório)
+└── notas/               # registros de execução e de testes, roteiro e transcrição do vídeo (legendas_video.srt)
 ```
 
 Ao executar, o programa cria `logs/triagem.log` (fora do Git) com registros da

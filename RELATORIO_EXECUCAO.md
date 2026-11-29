@@ -2,7 +2,7 @@
 
 Autor: Anderson Oliveira Alves · Repositório:
 <https://github.com/andersonoliveira890/p0-triagem-solicitacoes-email> ·
-Vídeo: _(link a incluir)_
+Vídeo: <https://youtu.be/XcjQTJF2rCU>
 
 > Todos os testes usam **e-mails fictícios** ([`exemplos/`](exemplos/)), escritos
 > para imitar o estilo dos e-mails reais da consultoria. Nenhum e-mail real foi
