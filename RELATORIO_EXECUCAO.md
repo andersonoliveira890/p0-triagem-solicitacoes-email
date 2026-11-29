@@ -1,0 +1,122 @@
+# Relatório de execução — P0: Triagem de solicitações em e-mails (FIDC / CRI)
+
+Autor: Anderson Oliveira Alves · Repositório:
+<https://github.com/andersonoliveira890/p0-triagem-solicitacoes-email> ·
+Vídeo: _(link a incluir)_
+
+> Todos os testes usam **e-mails fictícios** ([`exemplos/`](exemplos/)), escritos
+> para imitar o estilo dos e-mails reais da consultoria. Nenhum e-mail real foi
+> enviado ao LLM nem publicado. Os resultados abaixo foram obtidos com essas
+> amostras.
+
+## 1. Evolução por nível
+
+| Nível | Tag | O que foi construído |
+|---|---|---|
+| Básico | `p0-basico` | Programa em Python que lê um e-mail (arquivo ou terminal), envia ao LLM pela API de chat do Ollama com uma instrução de formato e mostra a resposta. Configuração em `.env`, dependências em `requirements.txt`, repositório público. |
+| Intermediário | `p0-intermediario` | Código separado em seis funções (entrada, configuração, requisição, chamada, resposta, saída). Tratamento de entrada vazia, configuração ausente/inválida, servidor desligado, timeout, falha de comunicação, credencial ausente/inválida, modelo inexistente, erro 500 e resposta vazia/inesperada, sempre com mensagem compreensível. README completo. Integração por pull request (#1). |
+| Avançado | `p0-avancado` | Temperatura e limite de tokens configuráveis no `.env`; registros de execução sem dados sensíveis; 45 testes automatizados sem chamada real ao LLM; versões documentadas; validação em ambiente limpo; pull request (#2). |
+| Após o Avançado | — | GitHub Actions (testes a cada envio e geração da imagem Docker), Dockerfile para o portal Devel, tratamento específico de erro de certificado HTTPS e modo de diagnóstico do certificado (46 testes). |
+
+## 2. Decisões principais
+
+| # | Decisão | Alternativa considerada | Justificativa |
+|---|---|---|---|
+| 1 | Desenvolver e testar com **Ollama local e `qwen3.5:4b-q4_K_M`** | Usar só o LLM institucional (`qwen3.5:9b`) no Devel | O 9B ocupa 6,6 GB e não cabe na máquina (7,8 GB de RAM, sem GPU). O 4B é da mesma família, roda localmente sem reserva de horário e permite que outra pessoa reproduza o projeto. O mentor (Frederic Ferreira, 17/11) confirmou a escolha, desde que documentada. |
+| 2 | Pedir a resposta em **texto com rótulos fixos** (`SOLICITACAO:`, `PEDIDOS:`) e validar o formato | Pedir JSON | A oferta institucional não garante JSON nem saída estruturada. Com rótulos simples, o programa confere o formato e avisa quando o modelo foge dele. |
+| 3 | **Um e-mail por execução**, lido de arquivo ou do terminal | Ler a caixa de entrada inteira (Outlook/Gmail) | Mantém o P0 pequeno, como pede o enunciado, e evita credenciais de e-mail e dados reais. Processar vários e-mails fica como melhoria futura. |
+| 4 | Chamar a API do Ollama com **`requests`** | Biblioteca compatível com OpenAI | Deixa visível cada parte da chamada HTTP (URL, cabeçalhos, corpo, status), o que facilitou tratar cada erro separadamente e testar sem rede. |
+| 5 | **Manter a verificação TLS ligada** no Devel e investigar o certificado | `verify=False`, usado em exemplos do fórum | O manual só aceita desligar a verificação temporariamente. A investigação mostrou que o servidor usa o certificado padrão do Kubernetes Ingress, e o problema foi relatado à equipe (ticket IT-9). |
+
+## 3. Testes e resultados
+
+### 3.1 Evidências mínimas do enunciado
+
+| Teste | Entrada ou situação | Resultado esperado | Resultado obtido | Tipo |
+|---|---|---|---|---|
+| Entrada válida | `email_03_varios_pedidos.txt` | Resposta útil do modelo | SIM, 3 pedidos, solicitante "Jurídico - Gestora Beta", prazos 10/11, "não informado" e "5 dias úteis" | Real |
+| Entrada vazia | Arquivo vazio / só espaços | Envio impedido, orientação | "O e-mail está vazio. Informe o texto do e-mail…" | Real |
+| Credencial ausente | Servidor responde 401 sem chave | Informa sem expor segredo | "Credencial ausente: o servidor exige uma chave de acesso…" | Simulado |
+| Credencial inválida | Servidor responde 401 com chave falsa | Encerra de forma controlada | "Credencial inválida…"; a chave não aparece na mensagem (verificado em teste automatizado) | Simulado |
+| Falha de comunicação | Ollama desligado (Quit na bandeja) | Mensagem compreensível | "Não foi possível conectar ao servidor do LLM…" | Real |
+| Teste sem chamada real | `python -m pytest` | Lógica validada sem LLM | 46 passed, também no GitHub Actions e em clone limpo | Automatizado |
+| Ambiente limpo | Clone novo + venv novo, seguindo só o README | Instala e executa | Funcionou; revelou que faltava o passo `git clone` no README (corrigido) | Real |
+| Proteção de segredo | Histórico do Git | Nenhuma credencial | Nenhum commit tocou `.env`; busca por chaves/tokens no histórico sem resultados | Verificação |
+
+### 3.2 Outros cenários de falha
+
+| Teste | Situação | Resultado obtido | Tipo |
+|---|---|---|---|
+| Timeout | Servidor demora 5 s, limite 2 s | "O servidor do LLM não respondeu em 2 segundos…" | Simulado |
+| LLM indisponível | Erro 500 | "O servidor do LLM está indisponível no momento (erro 500)…" | Simulado e real (ver 4.2) |
+| Modelo inexistente | `LLM_MODEL=modelo-que-nao-existe` | "O servidor não encontrou o modelo…" | Real |
+| Configuração inválida | URL sem `http://`, temperatura 5, tokens "abc" | Mensagem indicando a variável | Real |
+| Resposta inesperada | HTML no lugar de JSON / JSON sem o campo | "…resposta em formato inesperado" | Simulado |
+| Texto fora do formato | Modelo responde texto livre | Aviso "[Atenção] …fora do formato esperado" | Simulado |
+| Certificado HTTPS | Execução no Devel | "Não foi possível validar o certificado HTTPS…" | Real (ver 4.3) |
+
+### 3.3 Qualidade das respostas (6 e-mails fictícios, `qwen3.5:4b`)
+
+| E-mail | Esperado | Básico, 07/11 (temperatura padrão) | Versão final, 29/11 (temperatura 0.2) |
+|---|---|---|---|
+| 01 pedido explícito | SIM, prazo 14/11 | SIM, **prazo "não informado"** | SIM, "até 14/11" na descrição, mas **campo de prazo "não informado"** |
+| 02 pedido implícito | SIM | SIM, prazo "esta semana (até segunda-feira)" | SIM, prazo "ainda esta semana" |
+| 03 vários pedidos | SIM, 3 pedidos | SIM, 3 pedidos, **solicitante não identificado** | SIM, 3 pedidos, prazos corretos, solicitante identificado |
+| 04 informativo | NAO | NAO | NAO |
+| 05 agradecimento | NAO | NAO | NAO |
+| 06 prazo relativo | SIM, 2 pedidos | SIM, 2 pedidos, "próxima semana" fora do campo de prazo | Igual ao Básico |
+
+- A classificação SIM/NAO acertou **6 de 6** nas duas versões.
+- O solicitante do e-mail 03 passou a ser identificado, e o modelo não copia mais
+  os sinais `< >`.
+- O **campo de prazo continua falho** quando o prazo é escrito dentro da frase
+  (e-mails 01 e 06).
+- Tempo por e-mail na versão final: 21 a 68 s (CPU, sem GPU).
+
+Registros detalhados: [`notas/`](notas/).
+
+## 4. Falhas e limitações
+
+### 4.1 O modelo de 4B erra detalhes da extração
+- **O que aconteceu:** no Básico, o modelo perdeu o prazo do e-mail 01, não identificou o solicitante do e-mail 03 e copiou os sinais `< >` do modelo de resposta.
+- **Como foi identificado:** comparando a saída com o conteúdo de cada e-mail fictício.
+- **Como foi tratado:** temperatura reduzida para 0.2 (respostas mais estáveis) e validação do formato com aviso ao usuário. Na reavaliação de 29/11, o solicitante e o formato melhoraram, mas o campo de prazo ainda falha quando o prazo aparece no meio da frase.
+- **Por que permanece:** é limite do modelo pequeno e da instrução atual. Uma melhoria possível é incluir no prompt um exemplo de e-mail com prazo no meio da frase. O programa tem papel informativo, e o analista confere o resultado.
+
+### 4.2 Erro 500 por falta de memória
+- **O que aconteceu:** na primeira execução de 21/11, o Ollama respondeu HTTP 500 após 10,9 s.
+- **Como foi identificado:** mensagem tratada + log com o tempo da chamada; a RAM livre estava em 0,5 GB.
+- **Como foi tratado:** o programa encerrou de forma controlada; a execução seguinte funcionou. O README orienta fechar programas pesados.
+- **Por que permanece:** limitação de hardware.
+
+### 4.3 LLM institucional inacessível por certificado HTTPS
+- **O que aconteceu:** no Devel, as 6 chamadas falharam na validação do certificado.
+- **Como foi identificado:** a mensagem específica de `SSLError` nos Logs do portal; depois, um modo de diagnóstico mostrou que o servidor apresenta o certificado autoassinado padrão do Kubernetes Ingress, emitido para `ingress.local`.
+- **Como foi tratado:** decisão de não usar `verify=False`; diagnóstico relatado no ticket IT-9.
+- **Por que permanece:** a correção depende da infraestrutura. A comparação 4B × 9B sugerida pelo mentor não pôde ser feita.
+
+### 4.4 Outras limitações
+- Um e-mail por execução.
+- A validação em ambiente limpo foi feita no mesmo computador, com o Ollama já instalado.
+- No Windows, o PowerShell pode bloquear o `Activate.ps1`; o README explica como liberar.
+
+## 5. Uso de IA no desenvolvimento
+
+> _Rascunho a revisar pelo autor: confirmar, corrigir ou completar._
+
+| Ferramenta | Tarefa delegada | Resultado aproveitado | Correções / alterações | Verificação |
+|---|---|---|---|---|
+| Claude (Claude Code, Anthropic) | Ler o enunciado no Moodle e ajudar a delimitar o problema | Formulação do problema, escolha de entrada/saída, justificativa do LLM | Problema escolhido pelo autor a partir do próprio trabalho | Conferência com o enunciado |
+| Claude | Gerar o código de cada nível, os testes e o README | `main.py`, `tests/test_main.py`, README, Dockerfile, GitHub Actions | Exemplo do README trocado pela saída real do modelo; registrador de log duplicado corrigido após os testes; passo de clonagem incluído após a validação em ambiente limpo | Execuções reais com Ollama, 46 testes, CI, clone limpo, revisão dos pull requests pelo autor |
+| Claude | Investigar o erro de certificado no Devel | Script de diagnóstico e comentário no IT-9 | Hipótese inicial (CA interna) descartada pela evidência | Logs do portal |
+
+O autor revisou e mesclou os pull requests, executou os testes de falha
+manualmente (por exemplo, desligando o Ollama) e tomou as decisões de escopo e de
+segurança.
+
+## 6. Reflexão final
+
+> _A ser escrita pelo autor._ Sugestões de perguntas:
+> - Qual foi o principal aprendizado?
+> - Qual competência (C01 a C04) mais se desenvolveu, e com que evidência?
+> - O que ainda precisa ser aprimorado?
