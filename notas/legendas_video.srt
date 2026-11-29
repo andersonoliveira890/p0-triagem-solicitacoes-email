@@ -1,0 +1,305 @@
+1
+00:00:00,600 --> 00:00:06,250
+Olá, eu sou o Anderson Oliveira Alves, e este
+é o meu projeto P0 da capacitação TrendsIA.
+
+2
+00:00:06,300 --> 00:00:12,650
+Eu trabalho numa consultoria que acompanha
+fundos imobiliários, com os produtos FIDC e CRI.
+
+3
+00:00:12,700 --> 00:00:20,950
+Todos os dias chegam dezenas de e-mails de construtoras
+e da própria gestora, e muitos são apenas informativos.
+
+4
+00:00:21,000 --> 00:00:26,250
+Hoje é preciso ler um por um para descobrir
+quais pedem alguma ação e qual é o prazo.
+
+5
+00:00:26,300 --> 00:00:35,450
+A minha aplicação lê um e-mail e mostra se ele contém
+solicitações, quem pediu, quais são os pedidos e os prazos.
+
+6
+00:00:35,500 --> 00:00:38,950
+Todos os e-mails usados aqui são fictícios.
+
+7
+00:00:39,067 --> 00:00:43,017
+Eu uso o modelo de linguagem
+porque os pedidos vêm em linguagem
+
+8
+00:00:43,067 --> 00:00:50,417
+livre e muitas vezes implícita, como, por exemplo,
+"seria possível nos posicionar sobre o lastro".
+
+9
+00:00:50,467 --> 00:00:55,017
+Regras por palavras-chave erram. A
+aplicação é um programa Python de
+
+10
+00:00:55,067 --> 00:00:59,417
+terminal, e o fluxo tem seis
+etapas, cada uma numa função:
+
+11
+00:00:59,467 --> 00:01:05,417
+ler a entrada, carregar a configuração
+do arquivo .env, montar a requisição,
+
+12
+00:01:05,467 --> 00:01:09,917
+chamar o modelo, extrair o texto
+da resposta e mostrar o resultado.
+
+13
+00:01:09,967 --> 00:01:16,317
+No meu computador, eu uso o Ollama com o
+modelo Qwen 3.5 de 4 bilhões de parâmetros.
+
+14
+00:01:16,433 --> 00:01:22,783
+Agora, a execução real. Este é um e-mail
+fictício vindo do jurídico da gestora.
+
+15
+00:01:22,833 --> 00:01:26,083
+Neste e-mail, tem três solicitações de pedidos.
+
+16
+00:01:26,133 --> 00:01:29,383
+Vou rodar o programa com este arquivo aqui.
+
+17
+00:01:29,433 --> 00:01:33,883
+Como o modelo roda no meu
+processador, leva alguns segundos.
+
+18
+00:01:39,133 --> 00:01:44,383
+Pronto: a aplicação identificou que
+é uma solicitação, que quem pediu foi
+
+19
+00:01:44,433 --> 00:01:48,283
+o Jurídico da Gestora Beta,
+e listou os três pedidos.
+
+20
+00:01:48,333 --> 00:01:52,883
+Primeiro, encaminhar a carteira de
+recebíveis até 10 de novembro; e os
+
+21
+00:01:52,933 --> 00:01:56,783
+outros dois são confirmar a
+verificação de lastro e revisar
+
+22
+00:01:56,833 --> 00:02:01,383
+a minuta do aditamento e enviar
+em até cinco dias úteis.
+
+23
+00:02:01,433 --> 00:02:06,383
+Já um e-mail apenas informativo, como o
+comprovante de pagamento, é classificado
+
+24
+00:02:06,433 --> 00:02:09,183
+como "não", sem pedidos.
+
+25
+00:02:09,233 --> 00:02:14,483
+Agora eu vou rodar um modelo de
+falha. Eu desliguei o servidor
+
+26
+00:02:14,533 --> 00:02:16,583
+do Ollama e vou rodar de novo.
+
+27
+00:02:16,633 --> 00:02:20,083
+Em vez de um erro técnico do
+Python, a aplicação explica que
+
+28
+00:02:20,133 --> 00:02:25,083
+não conseguiu se conectar ao servidor
+do modelo e o que verificar.
+
+29
+00:02:25,133 --> 00:02:29,283
+Com o arquivo vazio, o envio
+é bloqueado e o usuário
+
+30
+00:02:29,333 --> 00:02:31,183
+recebe uma orientação do que fazer.
+
+31
+00:02:31,233 --> 00:02:38,683
+Configuração ausente, tempo esgotado, credencial
+recusada e respostas inesperadas também são tratados,
+
+32
+00:02:38,733 --> 00:02:41,183
+sem expor as chaves de acesso.
+
+33
+00:02:41,300 --> 00:02:46,250
+A decisão técnica que mais me ensinou foi
+sobre o acesso ao modelo institucional.
+
+34
+00:02:46,300 --> 00:02:51,150
+A mesma aplicação roda em dois ambientes,
+trocando só a configuração: no meu
+
+35
+00:02:51,200 --> 00:02:54,150
+computador, com o modelo de 4
+bilhões, que cabe nos meus 7,8
+
+36
+00:02:54,200 --> 00:02:58,050
+GB de RAM e serve para desenvolver e testar;
+
+37
+00:02:58,100 --> 00:03:01,750
+e no portal Devel, com o modelo
+de 9 bilhões da instituição.
+
+38
+00:03:01,800 --> 00:03:06,750
+No Devel, a conexão falhava na validação
+do certificado. Investiguei e descobri
+
+39
+00:03:06,800 --> 00:03:11,450
+que o servidor usa um certificado
+padrão, emitido para outro nome.
+
+40
+00:03:11,500 --> 00:03:17,950
+Muitos exemplos simplesmente desligam a
+verificação, mas isso aceita qualquer servidor.
+
+41
+00:03:18,000 --> 00:03:22,150
+Em vez disso, fixei o certificado
+pela impressão digital:
+
+42
+00:03:22,200 --> 00:03:26,950
+a conexão só é aceita com aquele
+certificado específico. Com isso, rodei
+
+43
+00:03:27,000 --> 00:03:32,650
+os seis e-mails no modelo de 9
+bilhões. Aqui estão os logs no portal.
+
+44
+00:03:32,700 --> 00:03:37,750
+Todo o tratamento é coberto por 57
+testes automatizados, que rodam também
+
+45
+00:03:37,800 --> 00:03:40,450
+no GitHub a cada envio.
+
+46
+00:03:40,600 --> 00:03:44,750
+Olhando para trás, o que mais me
+surpreendeu foi que a chamada
+
+47
+00:03:44,800 --> 00:03:49,750
+ao modelo funcionou logo na primeira
+semana, e o trabalho de verdade veio depois:
+
+48
+00:03:49,800 --> 00:03:54,750
+tratar falhas, testar, documentar e
+fazer funcionar fora do meu computador.
+
+49
+00:03:54,800 --> 00:03:59,550
+Na comparação, os dois modelos classificaram
+corretamente os seis e-mails, e o
+
+50
+00:03:59,600 --> 00:04:02,050
+de 9 bilhões acertou mais prazos.
+
+51
+00:04:02,100 --> 00:04:05,450
+Mas os dois ainda erram quando
+a data aparece no meio da frase.
+
+52
+00:04:05,500 --> 00:04:09,650
+Por isso, a aplicação sugere
+e o analista confere.
+
+53
+00:04:09,700 --> 00:04:13,050
+Sobre o uso de IA: o Claude
+gerou boa parte do código,
+
+54
+00:04:13,100 --> 00:04:16,650
+e eu revisei, testei e aprovei cada mudança.
+
+55
+00:04:16,700 --> 00:04:21,550
+Foi revisando, e não digitando, que
+eu entendi o porquê de cada decisão.
+
+56
+00:04:21,600 --> 00:04:24,450
+Para mim, esse foi o maior aprendizado do P0:
+
+57
+00:04:24,500 --> 00:04:27,650
+com IA, o papel de quem
+desenvolve passa a ser decidir
+
+58
+00:04:27,700 --> 00:04:31,050
+o que precisa ser feito e
+garantir que está correto.
+
+59
+00:04:31,100 --> 00:04:33,850
+O próximo passo já está encaminhado:
+
+60
+00:04:33,900 --> 00:04:39,650
+recebi a autorização da empresa onde eu trabalho
+para testar a aplicação com e-mails reais.
+
+61
+00:04:39,700 --> 00:04:43,650
+Esses testes ainda não fazem parte
+do escopo deste projeto nem da
+
+62
+00:04:43,700 --> 00:04:47,750
+documentação do repositório, que
+usa apenas e-mails fictícios.
+
+63
+00:04:47,800 --> 00:04:51,950
+O código, os testes e os relatórios
+estão todos no repositório.
+
+64
+00:04:52,000 --> 00:04:52,950
+Obrigado.
